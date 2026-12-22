@@ -9,3 +9,59 @@ html, body {
   width: 100vw;
   height: 100vh;
 }
+
+#lookSwitcher {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#lookSwitcher fieldset {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: #0b1a29;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  font: 500 14px/1 system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+/* Visually hidden, still announced by screen readers */
+#lookSwitcher legend,
+#lookSwitcher input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#lookSwitcher span {
+  display: block;
+  padding: 13px 16px;
+  border-radius: 8px;
+  color: #c3d3e2;
+  cursor: pointer;
+}
+
+#lookSwitcher span:hover {
+  color: #fff;
+}
+
+#lookSwitcher input:checked + span {
+  background: #fff;
+  color: #0b1a29;
+}
+
+#lookSwitcher input:focus-visible + span {
+  outline: 2px solid #7cc0ff;
+  outline-offset: 2px;
+}
