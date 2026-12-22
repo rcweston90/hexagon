@@ -7,6 +7,9 @@ let lastMousePos = { x: -9999, y: -9999 };
 let mouseStationaryStart = null;
 let mouseMoveThreshold = 5; // pixels to consider mouse "moving"
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+reducedMotion.addEventListener('change', () => { needsRedraw = true; });
+
 // Each look: hexagon size, draw order, fill for a given cursor distance, and optional outline
 const BASE = [40, 120, 200];
 const rgb = (channels) => `rgb(${channels.join(', ')})`;
@@ -38,6 +41,14 @@ const LOOKS = {
       return { fill: `hsl(200, 50%, ${brightness * 40}%)`, stroke: 'rgba(255, 255, 255, 0.1)', lineWidth: 1 };
     },
   },
+  // An overlapping hexagon grid drawn four screens tall. CSS squashes it back to
+  // one screen, which flattens the outlines into flickering CRT-style scan lines.
+  crt: {
+    radius: 40,
+    stretch: 4,
+    clearOnLeave: true,
+    drawScene: drawCrt,
+  },
 };
 const DEFAULT_LOOK = 'outlined';
 let look = LOOKS[DEFAULT_LOOK];
@@ -55,11 +66,17 @@ let animationFrameId = null;
 
 function resize() {
   canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+  canvas.height = window.innerHeight * (look.stretch || 1);
   needsRedraw = true;
 }
 
 function draw() {
+  if (look.drawScene) {
+    look.drawScene();
+    needsRedraw = !reducedMotion.matches;
+    return;
+  }
+
   const now = performance.now();
   
   // Update dynamic radius based on mouse stationary time
@@ -85,6 +102,34 @@ function draw() {
   
   // Keep animating until the glow reaches full size
   needsRedraw = glowActive && maxMaxDist - currentMaxDist > 0.5;
+}
+
+// Each hexagon pulses on its own random offset, kept between frames
+let crtPulses = [];
+
+function drawCrt() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const time = reducedMotion.matches ? 0 : Date.now() / 1000;
+  const size = look.radius;
+  const colStep = size * 1.5;
+  const rowStep = (size * Math.sqrt(3)) / 2;
+  const cols = Math.ceil(canvas.width / colStep) + 1;
+  const rows = Math.ceil(canvas.height / rowStep) + 1;
+  while (crtPulses.length < rows * cols) crtPulses.push(Math.random() * Math.PI * 2);
+
+  ctx.lineWidth = 1.5;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const pulse = crtPulses[row * cols + col];
+      const cx = col * colStep + (row % 2 ? colStep / 2 : 0);
+      const cy = row * rowStep;
+      const lit = Math.hypot(cx - mouse.x, cy - mouse.y * look.stretch) < size * 2;
+      const alpha = lit ? 0.8 : 0.3 + Math.sin(time * 0.5 + pulse) * 0.1;
+      ctx.strokeStyle = lit ? `rgba(255, 255, 255, ${alpha})` : `rgba(153, 153, 153, ${alpha})`;
+      traceHex(cx, cy, size * (1 + Math.sin(time + pulse) * 0.1));
+      ctx.stroke();
+    }
+  }
 }
 
 function resetGlow() {
@@ -124,19 +169,23 @@ function updateDynamicRadius(now) {
   currentMaxDist += (targetMaxDist - currentMaxDist) * radiusChangeSpeed;
 }
 
-function drawHex(cx, cy) {
-  const distance = Math.hypot(mouse.x - cx, mouse.y - cy);
-  const { fill, stroke, lineWidth } = look.paint(distance);
-
+function traceHex(cx, cy, radius) {
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const angle = Math.PI / 3 * i;
-    const x = cx + look.radius * Math.cos(angle);
-    const y = cy + look.radius * Math.sin(angle);
+    const x = cx + radius * Math.cos(angle);
+    const y = cy + radius * Math.sin(angle);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   ctx.closePath();
+}
+
+function drawHex(cx, cy) {
+  const distance = Math.hypot(mouse.x - cx, mouse.y - cy);
+  const { fill, stroke, lineWidth } = look.paint(distance);
+
+  traceHex(cx, cy, look.radius);
   
   ctx.fillStyle = fill;
   ctx.fill();
@@ -180,8 +229,9 @@ function applyLookFromUrl() {
   const name = Object.hasOwn(LOOKS, hash) ? hash : DEFAULT_LOOK;
   look = LOOKS[name];
   switcher.elements.look.value = name;
+  document.documentElement.dataset.look = name;
   resetGlow();
-  needsRedraw = true;
+  resize();
 }
 
 switcher.addEventListener('change', (e) => {
@@ -192,5 +242,4 @@ window.addEventListener('hashchange', applyLookFromUrl);
 
 // Initialize
 applyLookFromUrl();
-resize();
 animate();

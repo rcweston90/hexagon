@@ -4,6 +4,12 @@ html, body {
   background: #111;
 }
 
+/* The top screen of a gradient four screens tall, matching the CRT canvas */
+[data-look="crt"] body {
+  height: 100vh;
+  background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 50%, #0a0a0a 100%) top / 100vw 400vh no-repeat #0a0a0a;
+}
+
 #hexCanvas {
   display: block;
   width: 100vw;
